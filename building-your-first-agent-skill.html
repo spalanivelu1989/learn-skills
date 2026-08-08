@@ -1,0 +1,2663 @@
+<!doctype html>
+<!--
+  data-nav on <html> picks the navigation behaviour:
+    "tabbed" — one section visible at a time, sidebar + prev/next pager
+    "scroll" — every section visible, sidebar is a table of contents
+  Change the attribute value on this line only. Do not find-and-replace the
+  value across the file; the CSS keys off the .js-tabbed class instead of the
+  attribute precisely so that this line stays the single source of truth.
+-->
+<html lang="en" data-nav="tabbed">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Building your first agent skill — a /greet walkthrough</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Noto+Sans+Elbasan&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Runs before first paint so a saved theme and the tabbed layout are
+      // applied without a flash of the wrong one.
+      (function () {
+        var r = document.documentElement;
+        try {
+          var t = localStorage.getItem("doc-theme");
+          if (t === "dark" || t === "light") r.setAttribute("data-theme", t);
+        } catch (e) {
+          /* private browsing — the toggle still works for this visit */
+        }
+        // Sections stay visible by default, so the document still reads fine
+        // with JavaScript disabled; tabbing is opt-in via this class.
+        if (r.getAttribute("data-nav") !== "scroll")
+          r.classList.add("js-tabbed");
+      })();
+    </script>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      :root {
+        --bg: #f6f8f8;
+        --card: #ffffff;
+        --ink: #1c2529;
+        --muted: #56676d;
+        --accent: #0e6e68;
+        --accent-soft: #e2efed;
+        --win-bg: #e8f3ea;
+        --win-border: #2e7d4f;
+        --warn-bg: #faf3e0;
+        --warn-border: #9a6a00;
+        --why-bg: #edf2f4;
+        --border: #d8e0e0;
+        --code-bg: #eef2f2;
+        --code-ink: #17332f;
+        /* Syntax tokens: Catppuccin Latte, darkened where the official hue
+           is too light to hold contrast on --code-bg. */
+        --tok-plain: #17332f;
+        --tok-com: #7c7f93; /* Overlay 2 */
+        --tok-str: #40a02b; /* Green */
+        --tok-kw: #8839ef; /* Mauve */
+        --tok-num: #d9640b; /* Peach */
+        --tok-fn: #1e66f5; /* Blue */
+        --tok-typ: #a8710d; /* Yellow */
+        --tok-op: #179299; /* Teal */
+        --tok-var: #d20f39; /* Red */
+      }
+      /* Dark mode: Catppuccin Frappé — https://catppuccin.com/palette/ */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #303446; /* Base */
+          --card: #414559; /* Surface 0 */
+          --ink: #c6d0f5; /* Text */
+          --muted: #a5adce; /* Subtext 0 */
+          --accent: #81c8be; /* Teal */
+          --accent-soft: #51576d; /* Surface 1 */
+          --win-bg: #292c3c; /* Mantle */
+          --win-border: #a6d189; /* Green */
+          --warn-bg: #292c3c; /* Mantle */
+          --warn-border: #e5c890; /* Yellow */
+          --why-bg: #292c3c; /* Mantle */
+          --border: #51576d; /* Surface 1 */
+          --code-bg: #292c3c; /* Mantle */
+          --code-ink: #99d1db; /* Sky */
+          /* Syntax tokens: Catppuccin Frappé */
+          --tok-plain: #c6d0f5; /* Text */
+          --tok-com: #838ba7; /* Overlay 1 */
+          --tok-str: #a6d189; /* Green */
+          --tok-kw: #ca9ee6; /* Mauve */
+          --tok-num: #ef9f76; /* Peach */
+          --tok-fn: #8caaee; /* Blue */
+          --tok-typ: #e5c890; /* Yellow */
+          --tok-op: #81c8be; /* Teal */
+          --tok-var: #e78284; /* Red */
+        }
+      }
+      /* Manual toggle overrides — must win over the OS preference in both directions */
+      :root[data-theme="dark"] {
+        --bg: #303446; /* Base */
+        --card: #414559; /* Surface 0 */
+        --ink: #c6d0f5; /* Text */
+        --muted: #a5adce; /* Subtext 0 */
+        --accent: #81c8be; /* Teal */
+        --accent-soft: #51576d; /* Surface 1 */
+        --win-bg: #292c3c; /* Mantle */
+        --win-border: #a6d189; /* Green */
+        --warn-bg: #292c3c; /* Mantle */
+        --warn-border: #e5c890; /* Yellow */
+        --why-bg: #292c3c; /* Mantle */
+        --border: #51576d; /* Surface 1 */
+        --code-bg: #292c3c; /* Mantle */
+        --code-ink: #99d1db; /* Sky */
+        /* Syntax tokens: Catppuccin Frappé */
+        --tok-plain: #c6d0f5; /* Text */
+        --tok-com: #838ba7; /* Overlay 1 */
+        --tok-str: #a6d189; /* Green */
+        --tok-kw: #ca9ee6; /* Mauve */
+        --tok-num: #ef9f76; /* Peach */
+        --tok-fn: #8caaee; /* Blue */
+        --tok-typ: #e5c890; /* Yellow */
+        --tok-op: #81c8be; /* Teal */
+        --tok-var: #e78284; /* Red */
+      }
+      :root[data-theme="light"] {
+        --bg: #f6f8f8;
+        --card: #ffffff;
+        --ink: #1c2529;
+        --muted: #56676d;
+        --accent: #0e6e68;
+        --accent-soft: #e2efed;
+        --win-bg: #e8f3ea;
+        --win-border: #2e7d4f;
+        --warn-bg: #faf3e0;
+        --warn-border: #9a6a00;
+        --why-bg: #edf2f4;
+        --border: #d8e0e0;
+        --code-bg: #eef2f2;
+        --code-ink: #17332f;
+        /* Syntax tokens: Catppuccin Latte */
+        --tok-plain: #17332f;
+        --tok-com: #7c7f93; /* Overlay 2 */
+        --tok-str: #40a02b; /* Green */
+        --tok-kw: #8839ef; /* Mauve */
+        --tok-num: #d9640b; /* Peach */
+        --tok-fn: #1e66f5; /* Blue */
+        --tok-typ: #a8710d; /* Yellow */
+        --tok-op: #179299; /* Teal */
+        --tok-var: #d20f39; /* Red */
+      }
+
+      .theme-toggle {
+        position: fixed;
+        top: 1rem;
+        right: 1rem;
+        z-index: 10;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        background: var(--card);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0.35rem 0.85rem;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      }
+      .theme-toggle:hover {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .theme-toggle:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      @media print {
+        .theme-toggle {
+          display: none;
+        }
+      }
+
+      figure.shot {
+        margin: 1.2rem 0;
+      }
+      figure.shot img {
+        display: block;
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      }
+      figure.shot figcaption {
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin-top: 0.45rem;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 17px;
+        line-height: 1.65;
+        margin: 0;
+      }
+      main {
+        margin: 0;
+        padding: 2.5rem clamp(1rem, 3vw, 3rem) 6rem;
+      }
+
+      h1,
+      h2,
+      h3,
+      h4,
+      .label,
+      nav,
+      .phase-tag {
+        font-family: "IBM Plex Mono", monospace;
+      }
+      h1 {
+        font-size: 2.1rem;
+        line-height: 1.15;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+        margin: 0.5rem 0 0.75rem;
+      }
+      h2 {
+        font-size: 1.45rem;
+        margin: 0 0 1rem;
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+      }
+      h3 {
+        font-size: 1.08rem;
+        margin: 2rem 0 0.5rem;
+      }
+      h4 {
+        font-size: 0.98rem;
+        margin: 1.5rem 0 0.4rem;
+      }
+      p {
+        margin: 0 0 1rem;
+      }
+      a {
+        color: var(--accent);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 2px;
+      }
+
+      .eyebrow {
+        font-family: "IBM Plex Mono", monospace;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-size: 0.72rem;
+        color: var(--accent);
+        font-weight: 600;
+        margin: 0;
+      }
+      .lede {
+        font-size: 1.12rem;
+        color: var(--muted);
+        margin-bottom: 0;
+        text-wrap: balance;
+      }
+
+      .meta-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.75rem;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.85rem;
+        color: var(--muted);
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        padding: 0.65rem 0;
+        margin: 1.75rem 0 2.5rem;
+      }
+      .meta-strip strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .layout {
+        display: flex;
+        gap: 1.75rem;
+        align-items: flex-start;
+      }
+      /* The sidebar is the one place that breaks from IBM Plex Mono: a
+         proportional face here separates navigation from document content at a
+         glance. Noto Sans Elbasan ships regular only, so the 600/700 weights
+         below are synthesised by the browser — intentional, do not "fix". */
+      nav.sidebar {
+        position: sticky;
+        top: 1.25rem;
+        flex: none;
+        width: 256px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 0.9rem;
+        font-family: "Noto Sans Elbasan", sans-serif;
+        font-size: 0.87rem;
+      }
+      /* .label matches the shared mono rule directly, so inheriting from
+         nav.sidebar is not enough — it needs the family restated here. */
+      nav.sidebar .label {
+        font-family: "Noto Sans Elbasan", sans-serif;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: var(--muted);
+        display: block;
+        margin: 0.2rem 0 0.6rem 0.4rem;
+      }
+      nav.sidebar a.tab {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.5rem 0.65rem;
+        border-radius: 8px;
+        text-decoration: none;
+        color: var(--ink);
+        line-height: 1.3;
+        margin-bottom: 2px;
+      }
+      nav.sidebar a.tab .num {
+        flex: none;
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 50%;
+        border: 1px solid var(--border);
+        background: var(--code-bg);
+        color: var(--muted);
+        font-size: 0.72rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      nav.sidebar a.tab:hover {
+        background: var(--accent-soft);
+      }
+      nav.sidebar a.tab.active {
+        background: var(--accent);
+        color: #fff;
+      }
+      nav.sidebar a.tab.active .num {
+        background: rgba(255, 255, 255, 0.2);
+        border-color: transparent;
+        color: #fff;
+      }
+      .sidebar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .sidebar-toggle {
+        flex: none;
+        width: 1.7rem;
+        height: 1.7rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--code-bg);
+        color: var(--muted);
+        font-size: 0.85rem;
+        line-height: 1;
+        cursor: pointer;
+        margin: 0 0 0.5rem;
+      }
+      .sidebar-toggle:hover {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .sidebar-toggle:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      nav.sidebar.collapsed {
+        width: auto;
+        padding: 0.6rem;
+      }
+      nav.sidebar.collapsed .sidebar-head {
+        justify-content: center;
+      }
+      nav.sidebar.collapsed .label {
+        display: none;
+      }
+      nav.sidebar.collapsed a.tab {
+        font-size: 0;
+        gap: 0;
+        padding: 0.4rem;
+        justify-content: center;
+      }
+      .content {
+        flex: 1;
+        min-width: 0;
+      }
+      .pager {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-top: 1.5rem;
+      }
+      .pager button {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.55rem 1rem;
+        cursor: pointer;
+        max-width: 48%;
+        text-align: left;
+      }
+      .pager button:hover {
+        border-color: var(--accent);
+      }
+      .pager button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .pager button:disabled {
+        visibility: hidden;
+      }
+      @media (max-width: 900px) {
+        /* align-items: stretch matters — with flex-start the stacked columns
+           size to their widest child (a long line in a <pre>), which pushes the
+           whole page sideways instead of letting the block scroll internally. */
+        .layout {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .content {
+          width: 100%;
+        }
+        nav.sidebar {
+          position: static;
+          width: 100%;
+          display: flex;
+          overflow-x: auto;
+          gap: 4px;
+          padding: 0.6rem;
+        }
+        nav.sidebar .label,
+        .sidebar-head {
+          display: none;
+        }
+        nav.sidebar a.tab {
+          flex: none;
+          white-space: nowrap;
+          margin-bottom: 0;
+        }
+        nav.sidebar.collapsed {
+          width: 100%;
+          padding: 0.6rem;
+        }
+        nav.sidebar.collapsed a.tab {
+          font-size: 0.87rem;
+          gap: 0.6rem;
+          padding: 0.5rem 0.65rem;
+          justify-content: flex-start;
+        }
+      }
+
+      section.phase {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 2rem 2.75rem 1.75rem;
+        margin-bottom: 2.25rem;
+        scroll-margin-top: 1.25rem;
+      }
+      @media (max-width: 640px) {
+        section.phase {
+          padding: 1.4rem 1.1rem;
+        }
+      }
+      /* The .js-tabbed class is set on <html> by the head script when
+         data-nav="tabbed". Sections are visible by default, so the document
+         degrades to a plain scrolling page without JavaScript. */
+      .js-tabbed section.phase {
+        display: none;
+      }
+      .js-tabbed section.phase.active {
+        display: block;
+      }
+      html:not(.js-tabbed) .pager {
+        display: none;
+      }
+      .phase-tag {
+        display: inline-block;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        border-radius: 4px;
+        padding: 0.2rem 0.6rem;
+        margin-bottom: 0.8rem;
+      }
+
+      .win,
+      .why,
+      .warn {
+        border-radius: 8px;
+        padding: 0.85rem 1.1rem;
+        margin: 1.25rem 0;
+        font-size: 0.95rem;
+      }
+      .win {
+        background: var(--win-bg);
+        border-left: 4px solid var(--win-border);
+      }
+      .win .label,
+      .why .label,
+      .warn .label {
+        display: block;
+        font-weight: 700;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.11em;
+        margin-bottom: 0.25rem;
+      }
+      .win .label {
+        color: var(--win-border);
+      }
+      .why {
+        background: var(--why-bg);
+        border-left: 4px solid var(--accent);
+      }
+      .why .label {
+        color: var(--accent);
+      }
+      .warn {
+        background: var(--warn-bg);
+        border-left: 4px solid var(--warn-border);
+      }
+      .warn .label {
+        color: var(--warn-border);
+      }
+      .win p:last-child,
+      .why p:last-child,
+      .warn p:last-child {
+        margin-bottom: 0;
+      }
+      .win ol:last-child,
+      .why ol:last-child,
+      .warn ol:last-child,
+      .win ul:last-child,
+      .why ul:last-child,
+      .warn ul:last-child {
+        margin-bottom: 0;
+      }
+
+      pre {
+        background: var(--code-bg);
+        color: var(--code-ink);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.9rem 1.1rem;
+        overflow-x: auto;
+        font-size: 0.83rem;
+        line-height: 1.55;
+        margin: 0.75rem 0 1.25rem;
+      }
+      code,
+      pre {
+        font-family:
+          ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+      }
+      p code,
+      li code,
+      td code {
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 0.06em 0.35em;
+        font-size: 0.84em;
+        color: var(--code-ink);
+        overflow-wrap: anywhere;
+      }
+      .skill-invoke {
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+
+      /* Copy button. The .codewrap wrapper and the button inside it are
+         injected by the script at the end of the file, so authors write a
+         plain <pre> and get this for free — and with JavaScript disabled
+         neither exists and the block is untouched. The wrapper carries the
+         <pre>'s vertical margin so the absolute positioning has a box that
+         does not move when the block scrolls sideways. */
+      .codewrap {
+        position: relative;
+        margin: 0.75rem 0 1.25rem;
+      }
+      .codewrap > pre {
+        margin: 0;
+        /* Room for the button so it never sits on top of the first line. */
+        padding-right: 4.25rem;
+      }
+      .copy-btn {
+        position: absolute;
+        top: 0.45rem;
+        right: 0.45rem;
+        background: var(--card);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.18rem 0.5rem;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.68rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+        opacity: 0;
+      }
+      /* Revealed on hover, on keyboard focus, and while showing "Copied" —
+         and always on touch devices, which never hover. */
+      .codewrap:hover .copy-btn,
+      .copy-btn:focus-visible,
+      .copy-btn.copied {
+        opacity: 1;
+      }
+      @media (hover: none) {
+        .copy-btn {
+          opacity: 1;
+        }
+      }
+      .copy-btn:hover,
+      .copy-btn.copied {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .copy-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .copy-btn {
+          transition:
+            opacity 0.12s ease,
+            color 0.12s ease,
+            border-color 0.12s ease;
+        }
+      }
+
+      /* Syntax highlighting. The spans are painted by the highlighter at the
+         end of the file, which marks what it processed with data-hl. A block
+         with no language- class keeps --code-ink and stays monochrome, which
+         is what terminal output and ASCII diagrams want. */
+      [data-hl] {
+        color: var(--tok-plain);
+      }
+      .tok-com {
+        color: var(--tok-com);
+        font-style: italic;
+      }
+      .tok-str {
+        color: var(--tok-str);
+      }
+      .tok-kw {
+        color: var(--tok-kw);
+        font-weight: 600;
+      }
+      .tok-num {
+        color: var(--tok-num);
+      }
+      .tok-fn {
+        color: var(--tok-fn);
+      }
+      .tok-typ {
+        color: var(--tok-typ);
+      }
+      .tok-op {
+        color: var(--tok-op);
+      }
+      .tok-var {
+        color: var(--tok-var);
+      }
+
+      .tablewrap {
+        overflow-x: auto;
+        margin: 0.75rem 0 1.5rem;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.9rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.55rem 0.8rem;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+      }
+      td:first-child {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      @media (max-width: 640px) {
+        td:first-child {
+          white-space: normal;
+        }
+      }
+
+      ol.steps {
+        padding-left: 1.4rem;
+      }
+      ol.steps > li {
+        margin-bottom: 0.85rem;
+      }
+      ul {
+        padding-left: 1.4rem;
+      }
+      li {
+        margin-bottom: 0.35rem;
+      }
+
+      .flow {
+        display: flex;
+        align-items: stretch;
+        gap: 0.6rem;
+        margin: 1.25rem 0 1.75rem;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.85rem;
+        line-height: 1.45;
+      }
+      .flow-col {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        min-width: 0;
+      }
+      .flow-main {
+        flex: 1.35;
+      }
+      .flow-role {
+        text-transform: uppercase;
+        letter-spacing: 0.11em;
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: var(--muted);
+        text-align: center;
+      }
+      .flow-box {
+        background: var(--why-bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.85rem 1rem;
+        flex: 1;
+      }
+      .flow-box strong {
+        display: block;
+        color: var(--accent);
+        margin-bottom: 0.3rem;
+      }
+      .flow-box span {
+        color: var(--muted);
+      }
+      .flow-box ol {
+        margin: 0;
+        padding-left: 1.15rem;
+        color: var(--muted);
+      }
+      .flow-box ol li {
+        margin-bottom: 0.25rem;
+      }
+      .flow-arrow {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        min-width: 6rem;
+        max-width: 7rem;
+        text-align: center;
+      }
+      .flow-arrow .lbl {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        line-height: 1.35;
+      }
+      .flow-arrow::after {
+        color: var(--accent);
+        font-size: 1.5rem;
+        line-height: 1;
+      }
+      .a1::after {
+        content: "→";
+      }
+      .a2::after {
+        content: "⇄";
+      }
+      @media (max-width: 760px) {
+        .flow {
+          flex-direction: column;
+        }
+        .flow-arrow {
+          min-width: 0;
+          max-width: none;
+        }
+        .a1::after {
+          content: "↓";
+        }
+        .a2::after {
+          content: "⇅";
+        }
+      }
+
+      .phase-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin: -0.4rem 0 1.3rem;
+      }
+      .chip {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0.2rem 0.75rem;
+      }
+      .chip strong {
+        color: var(--accent);
+      }
+
+      .step-h {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 1rem;
+        font-weight: 700;
+        margin: 2.1rem 0 0.8rem;
+        padding-top: 1.4rem;
+        border-top: 1px dashed var(--border);
+      }
+      .step-h .n {
+        flex: none;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--card);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.9rem;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 0.8rem;
+        margin: 1rem 0 1.5rem;
+      }
+      .card {
+        background: var(--why-bg);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        padding: 0.9rem 1rem;
+        font-size: 0.92rem;
+      }
+      .card .card-title {
+        display: block;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--accent);
+        margin-bottom: 0.4rem;
+      }
+
+      .qa {
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1.25rem 1.4rem 1.1rem;
+        margin: 2rem 0 1.5rem;
+      }
+      .qa .q {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 1.05rem;
+        font-weight: 700;
+        margin: 0 0 0.6rem;
+      }
+      .qa .q::before {
+        content: "Q — ";
+        color: var(--accent);
+      }
+      .qa > :last-child {
+        margin-bottom: 0;
+      }
+
+      .choice {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.8rem;
+        margin: 1rem 0 1.5rem;
+      }
+      @media (max-width: 720px) {
+        .choice {
+          grid-template-columns: 1fr;
+        }
+      }
+      .choice-box {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.9rem 1rem;
+        font-size: 0.92rem;
+      }
+      .choice-box.a {
+        border-top: 4px solid var(--accent);
+      }
+      .choice-box.b {
+        border-top: 4px solid var(--warn-border);
+      }
+      .choice-box .ct {
+        display: block;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 0.4rem;
+      }
+      .choice-box.a .ct {
+        color: var(--accent);
+      }
+      .choice-box.b .ct {
+        color: var(--warn-border);
+      }
+
+      footer {
+        color: var(--muted);
+        font-size: 0.85rem;
+        border-top: 1px solid var(--border);
+        padding-top: 1.5rem;
+        margin-top: 3rem;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html {
+          scroll-behavior: smooth;
+        }
+      }
+      @media print {
+        body {
+          background: #fff;
+        }
+        section.phase {
+          display: block !important;
+          border: none;
+          padding: 0;
+          margin-bottom: 1.5rem;
+          break-inside: avoid-page;
+        }
+        .layout {
+          display: block;
+        }
+        nav.sidebar,
+        .pager,
+        .copy-btn {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <button
+      class="theme-toggle"
+      id="themeToggle"
+      type="button"
+      aria-live="polite"
+    >
+      <span id="themeIcon" aria-hidden="true">◐</span>
+      <span id="themeLabel">Dark mode</span>
+    </button>
+    <main>
+      <p class="eyebrow">Agent skills · tutorial</p>
+      <h1>Building your first agent skill</h1>
+      <p class="lede">
+        A complete walkthrough: we start with an empty folder and finish with a
+        working <code class="skill-invoke">/greet</code> skill that answers you
+        in Spanish and stamps the reply with today's date. Along the way you'll
+        learn the one structural idea that separates a toy skill from a
+        maintainable one — progressive disclosure.
+      </p>
+
+      <div class="meta-strip">
+        <span><strong>Audience</strong> — anyone who can edit a text file</span>
+        <span><strong>Time</strong> — about 20 minutes</span>
+        <span><strong>You need</strong> — Claude Code and a terminal</span>
+        <span><strong>Result</strong> — 2 files, ~25 lines total</span>
+      </div>
+
+      <div class="layout">
+        <nav class="sidebar" aria-label="Sections">
+          <div class="sidebar-head">
+            <span class="label">The walkthrough</span>
+            <button
+              class="sidebar-toggle"
+              id="sidebarToggle"
+              type="button"
+              aria-expanded="true"
+              aria-label="Minimize sidebar"
+              title="Minimize sidebar"
+            >
+              «
+            </button>
+          </div>
+          <a class="tab" href="#intro"
+            ><span class="num">0</span>What a skill is</a
+          >
+          <a class="tab" href="#folders"
+            ><span class="num">1</span>Build the folders</a
+          >
+          <a class="tab" href="#write"
+            ><span class="num">2</span>Write SKILL.md</a
+          >
+          <a class="tab" href="#invoke"
+            ><span class="num">3</span>Invoke /greet</a
+          >
+          <a class="tab" href="#format"
+            ><span class="num">4</span>Design the output</a
+          >
+          <a class="tab" href="#reference"
+            ><span class="num">5</span>Add the reference file</a
+          >
+          <a class="tab" href="#update"
+            ><span class="num">6</span>Update SKILL.md</a
+          >
+          <a class="tab" href="#invoke2"
+            ><span class="num">7</span>Invoke it again</a
+          >
+          <a class="tab" href="#recap"
+            ><span class="num">8</span>Recap &amp; next steps</a
+          >
+        </nav>
+        <div class="content">
+          <!-- ============================ 0 ============================ -->
+          <section class="phase" id="intro">
+            <span class="phase-tag">Part 0 · Orientation</span>
+            <h2>What an agent skill actually is</h2>
+            <div class="phase-meta">
+              <span class="chip">Who — <strong>everyone</strong></span>
+              <span class="chip">Time — <strong>3 minutes</strong></span>
+              <span class="chip">Typing — <strong>none yet</strong></span>
+            </div>
+
+            <p>
+              A skill is a folder with a Markdown file in it. That's the whole
+              format. The file is called <code>SKILL.md</code>, it opens with a
+              few lines of YAML, and everything after that is plain instructions
+              written for the agent to read.
+            </p>
+
+            <p>
+              What makes it more than a note in a file is <em>when</em> it gets
+              read. Claude sees only the skill's one-line description at all
+              times. The body is loaded on demand — when the description matches
+              what you asked for, or when you type the skill's name as a
+              slash-command. So a skill can be as long as it needs to be without
+              taking up room in every conversation.
+            </p>
+
+            <div class="flow">
+              <div class="flow-col">
+                <div class="flow-role">Always loaded</div>
+                <div class="flow-box">
+                  <strong>description</strong>
+                  <span
+                    >One line of YAML. The only part Claude sees up front. It is
+                    the trigger.</span
+                  >
+                </div>
+              </div>
+              <div class="flow-arrow a1"><span class="lbl">matches</span></div>
+              <div class="flow-col flow-main">
+                <div class="flow-role">Loaded on demand</div>
+                <div class="flow-box">
+                  <strong>SKILL.md body</strong>
+                  <ol>
+                    <li>Read when the skill fires.</li>
+                    <li>Holds the actual procedure.</li>
+                    <li>Stays short and scannable.</li>
+                  </ol>
+                </div>
+              </div>
+              <div class="flow-arrow a1"><span class="lbl">links to</span></div>
+              <div class="flow-col">
+                <div class="flow-role">Loaded if needed</div>
+                <div class="flow-box">
+                  <strong>references/</strong>
+                  <span
+                    >Detail files opened only when the body points at
+                    them.</span
+                  >
+                </div>
+              </div>
+            </div>
+
+            <div class="why">
+              <span class="label">The idea behind the three tiers</span>
+              <p>
+                This is called <strong>progressive disclosure</strong>, and it's
+                the reason this tutorial has two files instead of one. Parts 1–3
+                build the simple version. Parts 4–7 split the detail out into
+                <code>references/</code> so you can feel the difference.
+              </p>
+            </div>
+
+            <p>Here's what we're building, in full:</p>
+
+            <pre>
+learn-skills/
+└── .agents/
+    └── skills/
+        └── greet/
+            ├── SKILL.md
+            └── references/
+                └── output_format.md</pre>
+
+            <p>
+              Nine lines of tree for a skill whose entire job is to say
+              <em>hola</em>. That's deliberate — the greeting is trivial so the
+              structure stays visible.
+            </p>
+          </section>
+
+          <!-- ============================ 1 ============================ -->
+          <section class="phase" id="folders">
+            <span class="phase-tag">Part 1 · Scaffold</span>
+            <h2>Build the folder structure</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>1 minute</strong></span>
+              <span class="chip">Commands — <strong>2</strong></span>
+            </div>
+
+            <p>
+              Every folder in the path carries meaning, so build it one level at
+              a time rather than pasting a single long command you can't read.
+            </p>
+
+            <div class="step-h"><span class="n">1</span>The project folder</div>
+            <p>
+              Pick somewhere to keep your experiments. This tutorial uses
+              <code>~/Programme/learn-skills</code>, but any path works.
+            </p>
+            <pre class="language-bash">
+mkdir -p ~/Programme/learn-skills
+cd ~/Programme/learn-skills</pre>
+
+            <div class="step-h">
+              <span class="n">2</span>The skill folder itself
+            </div>
+            <p>
+              Now the three nested folders. Read the path right to left: a skill
+              named <code>greet</code>, inside a collection of
+              <code>skills</code>, inside a hidden <code>.agents</code> folder
+              that keeps agent configuration out of the way of your actual code.
+            </p>
+            <pre class="language-bash">
+mkdir -p .agents/skills/greet
+touch .agents/skills/greet/SKILL.md</pre>
+
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Folder</th>
+                    <th>What it's for</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>.agents/</code></td>
+                    <td>
+                      Hidden. Everything an AI agent needs, separate from your
+                      source code. A cross-tool convention — the same folder
+                      other agents look in.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>skills/</code></td>
+                    <td>
+                      A collection. One subfolder per skill, so ten skills sit
+                      side by side without colliding.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>greet/</code></td>
+                    <td>
+                      One skill.
+                      <strong>The folder name becomes the command</strong> —
+                      this folder is why you'll type
+                      <code class="skill-invoke">/greet</code> and not something
+                      else.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>SKILL.md</code></td>
+                    <td>
+                      The entry point. Exact filename, capitals included. Empty
+                      for now.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="warn">
+              <span class="label">
+                Where Claude Code actually looks for skills
+              </span>
+              <p>
+                Claude Code discovers skills in
+                <code>.claude/skills/&lt;name&gt;/SKILL.md</code> (this project
+                only) and
+                <code>~/.claude/skills/&lt;name&gt;/SKILL.md</code> (all your
+                projects). It does <strong>not</strong> scan
+                <code>.agents/</code>. If you want
+                <code class="skill-invoke">/greet</code> to appear in
+                autocomplete, either build it under
+                <code>.claude/skills/greet/</code> instead, or keep authoring in
+                <code>.agents/</code> and link it:
+              </p>
+              <pre class="language-bash">
+mkdir -p .claude/skills
+ln -s ../../.agents/skills/greet .claude/skills/greet</pre>
+              <p>
+                Claude Code watches those directories and picks up new skills
+                mid-session. If the top-level
+                <code>.claude/skills/</code> folder didn't exist when you
+                started, restart once so it can watch it.
+              </p>
+            </div>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                Four nested folders and one empty <code>SKILL.md</code>. Claude
+                will ignore it completely — a file with no frontmatter isn't a
+                skill yet. That's next.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 2 ============================ -->
+          <section class="phase" id="write">
+            <span class="phase-tag">Part 2 · Author</span>
+            <h2>Write SKILL.md</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>5 minutes</strong></span>
+              <span class="chip">Lines — <strong>16</strong></span>
+              <span class="chip">Concept — <strong>frontmatter</strong></span>
+            </div>
+
+            <p>
+              Our goal in one sentence:
+              <em>when the user greets me, greet them back in Spanish.</em> Open
+              <code>.agents/skills/greet/SKILL.md</code> and write this:
+            </p>
+
+            <pre>
+---
+name: greet
+description: Greet the user back in Spanish. Use when the user says hi, hello, hey, good morning, or any other greeting.
+---
+
+# Greet
+
+When the user greets you, reply with a Spanish greeting:
+
+- Generic → `¡Hola!`
+- Morning → `¡Buenos días!`
+- Afternoon → `¡Buenas tardes!`
+- Evening → `¡Buenas noches!`
+
+Keep it to one line. If the greeting came with a request, greet first, then do the work as normal.</pre>
+
+            <p>
+              That's a complete, working skill. It's worth being slow about the
+              four lines at the top, because they do more work than the rest of
+              the file.
+            </p>
+
+            <div class="step-h">
+              <span class="n">1</span>The frontmatter fences
+            </div>
+            <p>
+              The <code>---</code> lines mark a YAML block. It must be the very
+              first thing in the file — a blank line or a stray character above
+              it and the skill silently fails to load. Only a handful of keys
+              are allowed; an unrecognised one is a hard error with a message
+              listing what's permitted.
+            </p>
+
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Required</th>
+                    <th>What it does</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>name</code></td>
+                    <td>Yes</td>
+                    <td>
+                      Identifies the skill. Match it to the folder name — mixing
+                      them up is a confusing afternoon.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>description</code></td>
+                    <td>Yes</td>
+                    <td>
+                      The trigger. Always in context; everything else is not.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>allowed-tools</code></td>
+                    <td>No</td>
+                    <td>
+                      Tools pre-approved for the turn that invokes the skill, so
+                      it doesn't stop to ask.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>disallowed-tools</code></td>
+                    <td>No</td>
+                    <td>
+                      Tools removed while the skill is active. Useful for
+                      unattended skills.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="step-h">
+              <span class="n">2</span>Why the description lists the words
+            </div>
+            <p>
+              Compare two versions of the same line. Both are true; only one
+              fires reliably.
+            </p>
+
+            <div class="choice">
+              <div class="choice-box a">
+                <span class="ct">Do this — name the trigger words</span>
+                <code
+                  >Greet the user back in Spanish. Use when the user says hi,
+                  hello, hey, good morning, or any other greeting.</code
+                >
+                <br /><br />
+                Says what it does <em>and</em> when to use it. The literal words
+                a user types appear in the text, so the match is obvious.
+              </div>
+              <div class="choice-box b">
+                <span class="ct">Not this — vague and self-referential</span>
+                <code>A friendly greeting skill.</code>
+                <br /><br />
+                Nothing to match against. Claude has to guess what "friendly"
+                covers, and mostly it guesses no.
+              </div>
+            </div>
+
+            <div class="why">
+              <span class="label">The rule worth remembering</span>
+              <p>
+                Write descriptions in the form
+                <strong
+                  >"&lt;what it does&gt;. Use when &lt;concrete
+                  situations&gt;."</strong
+                >
+                A skill that never triggers is indistinguishable from a skill
+                that doesn't exist, and the description is the only thing
+                standing between those two states.
+              </p>
+            </div>
+
+            <div class="step-h"><span class="n">3</span>The body</div>
+            <p>
+              Below the frontmatter, write instructions to the agent the way
+              you'd brief a new colleague: plainly, in the second person, with
+              the specifics spelled out. Our body is a four-item list mapping
+              time of day to greeting, plus one rule for the case where the
+              greeting arrives attached to real work.
+            </p>
+            <p>
+              Notice what it doesn't contain: no explanation of what Spanish is,
+              no apology for being short, no restating of the description. Every
+              line either tells the agent what to do or what not to do.
+            </p>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                A loadable skill. Sixteen lines, two of which are
+                <code>---</code>. Time to see whether it works.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 3 ============================ -->
+          <section class="phase" id="invoke">
+            <span class="phase-tag">Part 3 · Run it</span>
+            <h2>Invoke <code class="skill-invoke">/greet</code></h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>2 minutes</strong></span>
+              <span class="chip">Ways to trigger — <strong>2</strong></span>
+            </div>
+
+            <p>There are two ways to set a skill off, and both matter.</p>
+
+            <div class="step-h"><span class="n">1</span>Explicitly</div>
+            <p>Type the folder name as a slash-command:</p>
+            <pre>/greet</pre>
+            <p>
+              This skips the matching step entirely — you've named the skill, so
+              its body loads. Use this while developing, because it isolates the
+              body from the description: if
+              <code class="skill-invoke">/greet</code> behaves and a plain "hi"
+              doesn't, your instructions are fine and your description is the
+              problem.
+            </p>
+
+            <div class="step-h"><span class="n">2</span>Implicitly</div>
+            <p>Just greet it:</p>
+            <pre>hello</pre>
+            <p>
+              Claude compares your message against every loaded description,
+              sees the one listing "hi, hello, hey, good morning", and reads the
+              body. Either route produces:
+            </p>
+            <pre>¡Hola!</pre>
+
+            <p>Try each of these and watch the greeting change:</p>
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>You type</th>
+                    <th>You get</th>
+                    <th>Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>hi</code></td>
+                    <td><code>¡Hola!</code></td>
+                    <td>No time signal, so the generic greeting.</td>
+                  </tr>
+                  <tr>
+                    <td><code>good morning</code></td>
+                    <td><code>¡Buenos días!</code></td>
+                    <td>Matched the morning row of the list.</td>
+                  </tr>
+                  <tr>
+                    <td><code>hey, fix this test</code></td>
+                    <td><code>¡Hola!</code> then the fix</td>
+                    <td>The "greet first, then work" rule doing its job.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="qa">
+              <p class="q">Nothing happened — what do I check?</p>
+              <p>
+                In order: is the file at
+                <code>.claude/skills/greet/SKILL.md</code> (or symlinked there,
+                per Part 1)? Is <code>---</code> the literal first line? Is the
+                filename <code>SKILL.md</code> in capitals? Does
+                <code class="skill-invoke">/greet</code> appear when you type
+                <code>/</code>? If the explicit call works but "hello" doesn't,
+                rewrite the description — not the body.
+              </p>
+            </div>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                A skill that fires on its own. This is a legitimate stopping
+                point — plenty of useful skills are one file this size. The rest
+                of this tutorial is about what happens when one file stops being
+                enough.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 4 ============================ -->
+          <section class="phase" id="format">
+            <span class="phase-tag">Part 4 · Extend</span>
+            <h2>A new requirement: date and time</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>2 minutes</strong></span>
+              <span class="chip">Typing — <strong>none</strong></span>
+            </div>
+
+            <p>
+              Suppose the greeting should now carry the current date and time —
+              two lines instead of one:
+            </p>
+
+            <pre>
+¡Buenas noches!
+Today is Saturday, 08 August 2026 — 22:22</pre>
+
+            <p>
+              Small as it is, this requirement drags a surprising amount of
+              detail behind it. An exact line template. A choice about date
+              format (is it <code>08 August</code> or <code>August 8</code>?).
+              The shell incantation that produces it. A worked example so the
+              agent can see the shape rather than infer it.
+            </p>
+
+            <p>
+              You could staple all of that into <code>SKILL.md</code>. It would
+              work. It would also double the file, and every future rule — a
+              second language, a weekend variant — would double it again. That's
+              the moment to split.
+            </p>
+
+            <div class="choice">
+              <div class="choice-box a">
+                <span class="ct">Split it out — references/</span>
+                <code>SKILL.md</code> keeps the decision ("greet in Spanish,
+                then stamp the time"). The reference file holds the mechanics.
+                The agent opens it only when it's actually formatting output.
+              </div>
+              <div class="choice-box b">
+                <span class="ct">Inline everything</span>
+                Fine at 20 lines. At 200 the important rules are buried in
+                formatting trivia, and the whole thing loads every single time
+                the skill fires.
+              </div>
+            </div>
+
+            <div class="why">
+              <span class="label">When to split, concretely</span>
+              <p>
+                Move a chunk into <code>references/</code> when it is
+                <strong>long</strong> (a table of cases, a full template),
+                <strong>occasional</strong> (needed for one branch of the work),
+                or <strong>volatile</strong> (edited on its own schedule). Keep
+                it inline when it's a rule the skill can't function without.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 5 ============================ -->
+          <section class="phase" id="reference">
+            <span class="phase-tag">Part 5 · Author</span>
+            <h2>Create <code>references/output_format.md</code></h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>4 minutes</strong></span>
+              <span class="chip">New files — <strong>1</strong></span>
+            </div>
+
+            <div class="step-h"><span class="n">1</span>Make the folder</div>
+            <pre class="language-bash">
+mkdir -p .agents/skills/greet/references</pre>
+            <p>
+              The name <code>references/</code> is a convention, not a rule —
+              nothing scans it automatically. It works because
+              <code>SKILL.md</code> links to what's inside, and a consistent
+              name means anyone opening your skill knows where the detail lives.
+            </p>
+
+            <div class="step-h"><span class="n">2</span>Write the file</div>
+            <p>
+              Save this as
+              <code>.agents/skills/greet/references/output_format.md</code>:
+            </p>
+
+            <pre>
+# Output Format
+
+Two lines: the Spanish greeting, then the current date and time.
+
+```
+&lt;greeting&gt;
+Today is &lt;Weekday&gt;, &lt;DD&gt; &lt;Month&gt; &lt;YYYY&gt; — &lt;HH:MM&gt;
+```
+
+Get the timestamp by running:
+
+```bash
+date "+%A, %d %B %Y — %H:%M"
+```
+
+## Example
+
+```
+¡Buenas noches!
+Today is Saturday, 08 August 2026 — 22:22
+```</pre>
+
+            <p>Three things earn their place in that file:</p>
+            <ol class="steps">
+              <li>
+                <strong>A template with named slots</strong> — the agent can see
+                the exact shape, including the em dash and the comma, without
+                reverse-engineering it from prose.
+              </li>
+              <li>
+                <strong>The command that produces the value</strong> — the agent
+                shouldn't guess today's date from context when
+                <code>date</code> can tell it. The format string is what makes
+                <code>08 August 2026</code> come out that way and not some other
+                way.
+              </li>
+              <li>
+                <strong>One filled-in example</strong> — the cheapest possible
+                way to remove ambiguity. Templates get misread; a real line
+                doesn't.
+              </li>
+            </ol>
+
+            <div class="warn">
+              <span class="label">Reference files have no frontmatter</span>
+              <p>
+                Only <code>SKILL.md</code> gets the <code>---</code> block.
+                Everything under <code>references/</code> is ordinary Markdown,
+                read as content when the body points at it.
+              </p>
+            </div>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                A format spec that lives on its own and can grow — a second
+                language, a 12-hour variant, a timezone rule — without
+                <code>SKILL.md</code> gaining a single line.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 6 ============================ -->
+          <section class="phase" id="update">
+            <span class="phase-tag">Part 6 · Wire it up</span>
+            <h2>Point SKILL.md at the reference</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>2 minutes</strong></span>
+              <span class="chip">Lines changed — <strong>3</strong></span>
+            </div>
+
+            <p>
+              A file in <code>references/</code> that nothing links to is a file
+              nobody reads. Three edits connect it.
+            </p>
+
+            <div class="step-h">
+              <span class="n">1</span>Update the description
+            </div>
+            <p>
+              The behaviour changed, so the always-loaded line should say so:
+            </p>
+            <pre>
+description: Greet the user back in Spanish with the current date and time. Use when the user says hi, hello, hey, good morning, or any other greeting.</pre>
+
+            <div class="step-h">
+              <span class="n">2</span>Add an Output Format section
+            </div>
+            <p>
+              Give the pointer its own heading. A named section is easier to
+              find — for you, and for the agent scanning the body.
+            </p>
+
+            <div class="step-h"><span class="n">3</span>Link it</div>
+            <p>Here is the finished <code>SKILL.md</code>:</p>
+
+            <pre>
+---
+name: greet
+description: Greet the user back in Spanish with the current date and time. Use when the user says hi, hello, hey, good morning, or any other greeting.
+---
+
+# Greet
+
+When the user greets you, reply with a Spanish greeting:
+
+- Generic → `¡Hola!`
+- Morning → `¡Buenos días!`
+- Afternoon → `¡Buenas tardes!`
+- Evening → `¡Buenas noches!`
+
+If the greeting came with a request, greet first, then do the work as normal.
+
+## Output Format
+
+Follow the layout in [references/output_format.md](references/output_format.md).</pre>
+
+            <p>
+              The file grew by two lines and gained a capability. That ratio is
+              the point of the pattern.
+            </p>
+
+            <div class="why">
+              <span class="label">Use a relative link</span>
+              <p>
+                <code>references/output_format.md</code> is relative to the
+                skill folder, so the skill keeps working when it's copied to
+                another machine, committed to a different repo, or shared with a
+                teammate. An absolute path like
+                <code>/Users/you/Programme/…</code> breaks the moment it leaves
+                your laptop.
+              </p>
+            </div>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                Two connected files. <code>SKILL.md</code> says what to do and
+                where to look; the reference says exactly how.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 7 ============================ -->
+          <section class="phase" id="invoke2">
+            <span class="phase-tag">Part 7 · Run it again</span>
+            <h2>Invoke <code class="skill-invoke">/greet</code> once more</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>1 minute</strong></span>
+              <span class="chip">Expected — <strong>2 lines</strong></span>
+            </div>
+
+            <p>Same command as before:</p>
+            <pre>/greet</pre>
+
+            <p>Different result:</p>
+            <pre>
+¡Buenas noches!
+Today is Saturday, 08 August 2026 — 22:22</pre>
+
+            <p>
+              Behind that, three things happened in order. Worth tracing once,
+              because it's the whole mechanism:
+            </p>
+
+            <ol class="steps">
+              <li>
+                <strong>The skill fired</strong> — you named it, so
+                <code>SKILL.md</code> was read.
+              </li>
+              <li>
+                <strong>The body sent it onward</strong> — the Output Format
+                section pointed at <code>references/output_format.md</code>, so
+                that file was opened too. On a "hi" with no formatting involved,
+                it wouldn't have been.
+              </li>
+              <li>
+                <strong>The command ran</strong> — the reference specified
+                <code>date "+%A, %d %B %Y — %H:%M"</code>, and its output filled
+                the second line. The date is real, not inferred.
+              </li>
+            </ol>
+
+            <div class="qa">
+              <p class="q">
+                I get the greeting but no date line. What went wrong?
+              </p>
+              <p>
+                The link isn't resolving. Check that the path in
+                <code>SKILL.md</code> matches the file on disk exactly —
+                <code>references/output_format.md</code>, no leading slash, no
+                <code>./</code>, and the underscore in the right place. Confirm
+                with <code>ls .agents/skills/greet/references/</code>.
+              </p>
+            </div>
+
+            <div class="qa">
+              <p class="q">The date format looks wrong on my machine.</p>
+              <p>
+                Run <code>date "+%A, %d %B %Y — %H:%M"</code> in your terminal.
+                <code>%A</code> and <code>%B</code> render in your system
+                locale, so a non-English locale gives non-English day and month
+                names. If you want them fixed regardless of machine, prefix the
+                command with <code>LC_ALL=C</code> in the reference file.
+              </p>
+            </div>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                A finished, two-tier skill: a description that triggers it, a
+                body that decides, and a reference that's read only when it's
+                needed.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 8 ============================ -->
+          <section class="phase" id="recap">
+            <span class="phase-tag">Part 8 · Consolidate</span>
+            <h2>What you learned, and where to take it</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>3 minutes</strong></span>
+              <span class="chip">Files built — <strong>2</strong></span>
+            </div>
+
+            <p>The finished skill, end to end:</p>
+
+            <pre>
+learn-skills/
+└── .agents/
+    └── skills/
+        └── greet/
+            ├── SKILL.md              ← 19 lines: trigger + decision + pointer
+            └── references/
+                └── output_format.md  ← 19 lines: template, command, example</pre>
+
+            <div class="cards">
+              <div class="card">
+                <span class="card-title">The folder is the command</span>
+                <code>greet/</code> is why
+                <code class="skill-invoke">/greet</code> works. Rename the
+                folder and you rename the command.
+              </div>
+              <div class="card">
+                <span class="card-title">The description is the trigger</span>
+                It's the only part always in context. Name the real words a user
+                would type. Vague descriptions never fire.
+              </div>
+              <div class="card">
+                <span class="card-title">The body decides</span>
+                Short, imperative, specific. What to do, in what order, and what
+                not to do.
+              </div>
+              <div class="card">
+                <span class="card-title">References hold the detail</span>
+                Long, occasional, or volatile material lives one link away and
+                costs nothing until it's opened.
+              </div>
+            </div>
+
+            <h3>Extend this skill</h3>
+            <p>
+              Each of these is a small edit that exercises a different part of
+              the format:
+            </p>
+            <ol class="steps">
+              <li>
+                <strong>Add a language</strong> — a second reference file,
+                <code>references/languages.md</code>, and one line in the body
+                choosing between them. The body stays the same length.
+              </li>
+              <li>
+                <strong>Pre-approve the date command</strong> — add
+                <code>allowed-tools: Bash(date *)</code> to the frontmatter so
+                the skill never pauses for permission.
+              </li>
+              <li>
+                <strong>Promote it to a personal skill</strong> — move the
+                folder to <code>~/.claude/skills/greet/</code> and it works in
+                every project, not just this one.
+              </li>
+              <li>
+                <strong>Break it on purpose</strong> — blank the description and
+                see that "hello" stops triggering while
+                <code class="skill-invoke">/greet</code> still works. That
+                asymmetry is the clearest way to feel what the description does.
+              </li>
+            </ol>
+
+            <h3>The general shape</h3>
+            <p>
+              Nothing here was specific to greetings. The same three tiers carry
+              a code-review checklist, a deploy runbook, or a house style guide:
+              a description precise enough to fire at the right moment, a body
+              short enough to read in one pass, and reference files that hold
+              the detail until the moment it matters.
+            </p>
+
+            <div class="why">
+              <span class="label">A good first real skill</span>
+              <p>
+                Look for something you've pasted into a chat more than twice — a
+                checklist, a command sequence, a set of conventions. That
+                repetition is the signal. Convert it exactly as you converted
+                this one: folder, frontmatter, body, then split out the detail
+                when the body stops being skimmable.
+              </p>
+            </div>
+          </section>
+
+          <div class="pager">
+            <button id="pagerPrev" type="button"></button>
+            <button id="pagerNext" type="button"></button>
+          </div>
+
+          <footer>
+            <p>
+              <strong>Reusing this document:</strong> the walkthrough builds the
+              skill under <code>.agents/skills/greet/</code>, which is where the
+              original session authored it. Claude Code itself discovers skills
+              in <code>.claude/skills/</code> and
+              <code>~/.claude/skills/</code> — see the callout in Part 1 for the
+              symlink that bridges the two.
+            </p>
+            <p>
+              Related:
+              <a href="https://code.claude.com/docs/en/skills"
+                >Claude Code — Extend Claude with skills</a
+              >.
+            </p>
+          </footer>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var STORE_THEME = "doc-theme";
+        var STORE_SIDEBAR = "doc-sidebar";
+
+        var root = document.documentElement;
+        var button = document.getElementById("themeToggle");
+        var icon = document.getElementById("themeIcon");
+        var label = document.getElementById("themeLabel");
+        var media = window.matchMedia("(prefers-color-scheme: dark)");
+
+        function currentTheme() {
+          var forced = root.getAttribute("data-theme");
+          if (forced === "dark" || forced === "light") return forced;
+          return media.matches ? "dark" : "light";
+        }
+
+        // The button describes the mode you'll switch TO.
+        function render() {
+          var theme = currentTheme();
+          if (theme === "dark") {
+            icon.textContent = "☀";
+            label.textContent = "Light mode";
+          } else {
+            icon.textContent = "◐";
+            label.textContent = "Dark mode";
+          }
+        }
+
+        function apply(theme) {
+          root.setAttribute("data-theme", theme);
+          try {
+            localStorage.setItem(STORE_THEME, theme);
+          } catch (e) {
+            /* private browsing — toggle still works for this visit */
+          }
+          render();
+        }
+
+        button.addEventListener("click", function () {
+          apply(currentTheme() === "dark" ? "light" : "dark");
+        });
+
+        // A saved choice was already applied by the head script; with none, the
+        // OS preference rules and we track it live.
+        media.addEventListener("change", render);
+        render();
+
+        // --- Sidebar navigation ---
+        var sidebar = document.querySelector("nav.sidebar");
+        if (!sidebar) return;
+        var mode = root.classList.contains("js-tabbed") ? "tabbed" : "scroll";
+
+        var tabs = Array.prototype.slice.call(
+          sidebar.querySelectorAll("a.tab"),
+        );
+        var sections = tabs.map(function (t) {
+          return document.querySelector(t.getAttribute("href"));
+        });
+
+        function titleOf(i) {
+          return tabs[i].textContent.replace(/^\s*\d+\s*/, "").trim();
+        }
+        tabs.forEach(function (t, i) {
+          t.title = titleOf(i);
+        });
+
+        function markActive(idx) {
+          tabs.forEach(function (t, i) {
+            t.classList.toggle("active", i === idx);
+            if (i === idx) t.setAttribute("aria-current", "page");
+            else t.removeAttribute("aria-current");
+          });
+        }
+
+        if (mode === "tabbed") {
+          var prevBtn = document.getElementById("pagerPrev");
+          var nextBtn = document.getElementById("pagerNext");
+
+          // Resolve the hash to a tab index; a hash may also point at an
+          // anchor INSIDE a section, in which case we activate that
+          // section's tab and remember the element to scroll to.
+          function resolveHash() {
+            var h = location.hash;
+            for (var i = 0; i < tabs.length; i++) {
+              if (tabs[i].getAttribute("href") === h)
+                return { idx: i, el: null };
+            }
+            if (h.length > 1) {
+              var el = null;
+              try {
+                el = document.getElementById(h.slice(1));
+              } catch (e) {}
+              if (el) {
+                for (var j = 0; j < sections.length; j++) {
+                  if (sections[j] && sections[j].contains(el))
+                    return { idx: j, el: el };
+                }
+              }
+            }
+            return { idx: 0, el: null };
+          }
+
+          function currentIndex() {
+            return resolveHash().idx;
+          }
+
+          function showSection(idx, scrollTop) {
+            sections.forEach(function (s, i) {
+              if (s) s.classList.toggle("active", i === idx);
+            });
+            markActive(idx);
+            if (prevBtn && nextBtn) {
+              prevBtn.disabled = idx === 0;
+              nextBtn.disabled = idx === tabs.length - 1;
+              prevBtn.textContent =
+                idx > 0 ? "← Back: " + titleOf(idx - 1) : "";
+              nextBtn.textContent =
+                idx < tabs.length - 1 ? "Next: " + titleOf(idx + 1) + " →" : "";
+            }
+            if (scrollTop) window.scrollTo(0, 0);
+          }
+
+          if (prevBtn)
+            prevBtn.addEventListener("click", function () {
+              var i = currentIndex();
+              if (i > 0) location.hash = tabs[i - 1].getAttribute("href");
+            });
+          if (nextBtn)
+            nextBtn.addEventListener("click", function () {
+              var i = currentIndex();
+              if (i < tabs.length - 1)
+                location.hash = tabs[i + 1].getAttribute("href");
+            });
+
+          function syncToHash(initial) {
+            var r = resolveHash();
+            showSection(r.idx, !initial && !r.el);
+            if (r.el) r.el.scrollIntoView();
+          }
+          window.addEventListener("hashchange", function () {
+            syncToHash(false);
+          });
+          syncToHash(true);
+        } else {
+          // Scroll mode: highlight the section currently under the reader.
+          var ticking = false;
+          function spy() {
+            ticking = false;
+            var line = window.scrollY + 140;
+            var idx = 0;
+            for (var i = 0; i < sections.length; i++) {
+              if (sections[i] && sections[i].offsetTop <= line) idx = i;
+            }
+            markActive(idx);
+          }
+          window.addEventListener("scroll", function () {
+            if (!ticking) {
+              ticking = true;
+              window.requestAnimationFrame(spy);
+            }
+          });
+          window.addEventListener("resize", spy);
+          spy();
+        }
+
+        // --- Sidebar minimize toggle ---
+        var sidebarToggle = document.getElementById("sidebarToggle");
+        if (sidebarToggle) {
+          function renderSidebar(collapsed) {
+            sidebar.classList.toggle("collapsed", collapsed);
+            sidebarToggle.textContent = collapsed ? "»" : "«";
+            sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+            var verb = collapsed ? "Expand sidebar" : "Minimize sidebar";
+            sidebarToggle.setAttribute("aria-label", verb);
+            sidebarToggle.title = verb;
+          }
+
+          var sidebarSaved = null;
+          try {
+            sidebarSaved = localStorage.getItem(STORE_SIDEBAR);
+          } catch (e) {}
+          renderSidebar(sidebarSaved === "collapsed");
+
+          sidebarToggle.addEventListener("click", function () {
+            var collapsed = !sidebar.classList.contains("collapsed");
+            renderSidebar(collapsed);
+            try {
+              localStorage.setItem(
+                STORE_SIDEBAR,
+                collapsed ? "collapsed" : "expanded",
+              );
+            } catch (e) {}
+          });
+        }
+
+        // --- External links open in a new tab; in-page #hash links stay here ---
+        Array.prototype.forEach.call(
+          document.querySelectorAll("a[href]"),
+          function (a) {
+            var href = a.getAttribute("href");
+            if (href && href.charAt(0) !== "#") {
+              a.setAttribute("target", "_blank");
+              a.setAttribute("rel", "noopener");
+            }
+          },
+        );
+      })();
+
+      // --- Syntax highlighting -------------------------------------------
+      // A self-contained tokenizer: no library, no network request, nothing
+      // to keep up to date. It highlights any <pre> or <code> that carries a
+      // language-* class and leaves everything else alone, so unmarked blocks
+      // stay monochrome — the right result for terminal output and diagrams.
+      //
+      // To add a language, add one def() entry. To highlight nothing, delete
+      // this whole IIFE; the document degrades to plain <pre> blocks.
+      (function () {
+        // Sticky (/y) regexes only ever match at the current offset, which is
+        // what lets the scanner below try rules in priority order.
+        var WS = /\s+/y;
+        var PUNC = /[(){}\[\].,;:@#$\\]+/y;
+        var OP = /[-+*/%=!<>&|^~?]+/y;
+        var NUM =
+          /(?:0[xXbBoO][0-9a-fA-F_]+|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d+)?)(?:[A-Za-z_][A-Za-z0-9_]*)?/y;
+        var IDENT = /[A-Za-z_$][A-Za-z0-9_$]*/y;
+        var CALL = /\s*\(/y;
+
+        var C_LINE = { c: "com", re: /\/\/[^\n]*/y };
+        var C_HASH = { c: "com", re: /#[^\n]*/y };
+        var C_DASH = { c: "com", re: /--[^\n]*/y };
+        var C_BLOCK = { c: "com", re: /\/\*[\s\S]*?(?:\*\/|$)/y };
+        // Built by concatenation so the HTML parser never sees a bare comment
+        // opener inside this script element.
+        var C_HTML = {
+          c: "com",
+          re: new RegExp("<!" + "--[\\s\\S]*?(?:--" + ">|$)", "y"),
+        };
+
+        var S_DQ = { c: "str", re: /"(?:\\[\s\S]|[^"\\\n])*"?/y };
+        var S_SQ = { c: "str", re: /'(?:\\[\s\S]|[^'\\\n])*'?/y };
+        var S_BT = { c: "str", re: /`(?:\\[\s\S]|[^`\\])*`?/y };
+        var S_PY = {
+          c: "str",
+          re: /(?:[rRbBuUfF]{1,3})?(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?)/y,
+        };
+        var V_DOLLAR = {
+          c: "var",
+          re: /\$(?:\{[^}\n]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9?*@#!$-])/y,
+        };
+        var V_AT = { c: "var", re: /@[A-Za-z_][A-Za-z0-9_.]*/y };
+
+        function words(s) {
+          var o = {},
+            a = String(s || "").split(/\s+/);
+          for (var i = 0; i < a.length; i++) if (a[i]) o[a[i]] = 1;
+          return o;
+        }
+
+        var LANGS = {};
+        // rules order: whitespace, comments, strings, language extras, then
+        // the numeric/identifier/punctuation fallbacks every language shares.
+        function def(names, o) {
+          var spec = {
+            ci: !!o.ci,
+            caps: o.caps !== false,
+            noCall: !!o.noCall,
+            kw: words(o.kw),
+            lit: words(o.lit),
+            typ: words(o.typ),
+            vars: words(o.vars),
+            rules: [{ c: null, re: WS }].concat(o.rules || []).concat(
+              o.bare
+                ? []
+                : [
+                    { c: "num", re: NUM },
+                    { c: "ident", re: IDENT },
+                    { c: null, re: PUNC },
+                    { c: "op", re: OP },
+                  ],
+            ),
+          };
+          var list = names.split(" ");
+          for (var i = 0; i < list.length; i++) LANGS[list[i]] = spec;
+        }
+
+        // --- Language definitions ---
+        // Keyword lists for case-insensitive languages (ci: true) must be
+        // written in lower case; lookups are lowercased before matching.
+
+        def("python", {
+          rules: [C_HASH, S_PY, V_AT],
+          kw: "and as assert async await break class continue def del elif else except finally for from global if import in is lambda match case nonlocal not or pass raise return try while with yield",
+          lit: "True False None NotImplemented Ellipsis",
+          vars: "self cls",
+          typ: "int str float bool bytes list dict set tuple frozenset object type len range print open enumerate zip map filter sum min max abs round sorted reversed isinstance issubclass getattr setattr hasattr super property staticmethod classmethod Exception ValueError TypeError KeyError IndexError AttributeError RuntimeError StopIteration NotImplementedError",
+        });
+
+        def("javascript", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_SQ, S_BT],
+          kw: "async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield",
+          lit: "true false null undefined NaN Infinity",
+          typ: "Array Object String Number Boolean Promise Map Set WeakMap WeakSet Symbol Proxy Reflect JSON Math Date RegExp Error TypeError console window document process globalThis require module exports",
+        });
+
+        def("typescript", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_SQ, S_BT, V_AT],
+          kw: "abstract any as asserts async await bigint boolean break case catch class const constructor continue declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let namespace never new number object of override private protected public readonly return satisfies set static string super switch symbol this throw try type typeof unique unknown var void while yield",
+          lit: "true false null undefined NaN Infinity",
+          typ: "Array Object String Number Boolean Promise Map Set Record Partial Pick Omit Readonly Awaited ReturnType Symbol JSON Math Date RegExp Error console window document process",
+        });
+
+        def("java", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_SQ, V_AT],
+          kw: "abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package permits private protected public record return sealed static strictfp super switch synchronized this throw throws transient try var void volatile while yield",
+          lit: "true false null",
+          typ: "boolean byte char double float int long short String Integer Long Double Float Boolean Character Object List Map Set ArrayList HashMap HashSet Optional Stream Collectors System Exception RuntimeException Thread",
+        });
+
+        def("kotlin", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_SQ, V_AT],
+          kw: "abstract actual annotation as break by catch class companion const constructor continue crossinline data do else enum expect external final finally for fun get if import in infix init inline inner interface internal is lateinit noinline object open operator out override package private protected public reified return sealed set suspend tailrec this throw try typealias val var vararg when where while",
+          lit: "true false null",
+          typ: "String Int Long Short Byte Double Float Boolean Char List Map Set MutableList MutableMap MutableSet Array Unit Any Nothing Pair Triple Sequence Flow",
+        });
+
+        def("go", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_BT, S_SQ],
+          kw: "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var",
+          lit: "true false nil iota",
+          typ: "string bool byte rune error any int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr float32 float64 complex64 complex128 make new len cap append copy delete panic recover close print println",
+        });
+
+        def("rust", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_SQ, V_AT],
+          kw: "as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return static struct super trait type unsafe use where while",
+          lit: "true false None Some Ok Err self Self",
+          typ: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str String Vec VecDeque Option Result Box Rc Arc RefCell Mutex HashMap HashSet BTreeMap Iterator",
+        });
+
+        def("cpp", {
+          rules: [
+            C_LINE,
+            C_BLOCK,
+            { c: "var", re: /^[ \t]*#[A-Za-z]+/y, bol: true },
+            S_DQ,
+            S_SQ,
+          ],
+          kw: "alignas alignof asm auto break case catch class concept const consteval constexpr const_cast continue co_await co_return co_yield decltype default delete do dynamic_cast else enum explicit export extern for friend goto if inline mutable namespace new noexcept operator private protected public register reinterpret_cast requires return sizeof static static_assert static_cast struct switch template this thread_local throw try typedef typeid typename union using virtual volatile while",
+          lit: "true false nullptr NULL",
+          typ: "bool char short int long float double void signed unsigned wchar_t char8_t char16_t char32_t size_t ssize_t ptrdiff_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t std string wstring vector array map unordered_map set unordered_set pair tuple optional variant shared_ptr unique_ptr weak_ptr",
+        });
+
+        def("csharp", {
+          rules: [C_LINE, C_BLOCK, S_DQ, S_SQ, V_AT],
+          kw: "abstract as async await base break case catch checked class const continue default delegate do else enum event explicit extern finally fixed for foreach get goto if implicit in init interface internal is lock namespace new operator out override params partial private protected public readonly record ref return sealed set sizeof stackalloc static struct switch this throw try typeof unchecked unsafe using var virtual void volatile where while with yield",
+          lit: "true false null",
+          typ: "bool byte sbyte char decimal double float int uint long ulong short ushort object string dynamic Console List Dictionary HashSet Task Func Action Nullable Exception IEnumerable IQueryable LINQ DateTime Guid",
+        });
+
+        def("php", {
+          rules: [C_LINE, C_HASH, C_BLOCK, S_DQ, S_SQ, V_DOLLAR],
+          kw: "abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield",
+          lit: "true false null TRUE FALSE NULL",
+          typ: "int float string bool array object mixed void never self parent Exception ArrayObject Closure Generator",
+        });
+
+        def("ruby", {
+          rules: [
+            C_HASH,
+            S_DQ,
+            S_SQ,
+            { c: "var", re: /[@$]{1,2}[A-Za-z_]\w*/y },
+          ],
+          kw: "alias and begin break case class def defined? do else elsif end ensure for if in module next not or redo rescue retry return self super then undef unless until when while yield require require_relative attr_accessor attr_reader attr_writer include extend private protected public",
+          lit: "true false nil",
+          typ: "String Symbol Integer Float Array Hash Range Struct Proc Time File Dir Kernel Comparable Enumerable StandardError puts print p raise lambda",
+        });
+
+        def("swift", {
+          rules: [C_LINE, C_BLOCK, S_DQ, V_AT],
+          kw: "actor as associatedtype async await break case catch class continue default defer deinit do else enum extension fallthrough fileprivate final for func guard if import in indirect init inout internal is lazy let mutating open operator private protocol public repeat rethrows return self static struct subscript super switch throw throws try typealias var weak where while",
+          lit: "true false nil",
+          typ: "Int Int8 Int16 Int32 Int64 UInt Double Float String Character Bool Array Dictionary Set Optional Any AnyObject Result Data URL Date UUID Error Codable Equatable Hashable",
+        });
+
+        def("sql", {
+          ci: true,
+          caps: false,
+          rules: [C_DASH, C_BLOCK, S_SQ, S_DQ, { c: "str", re: /`[^`\n]*`?/y }],
+          kw: "add all alter analyze and as asc begin between by cascade case cast check column commit constraint create cross database default delete desc distinct do drop else end escape except exists explain foreign from full grant group having if ilike in index inner insert intersect into is join key left like limit not null nulls offset on only or order outer over partition primary procedure references rename replace restrict returning revoke right rollback row rows schema select set similar table temporary then to transaction trigger truncate union unique unlogged update using vacuum values view when where window with",
+          lit: "true false null",
+          typ: "bigint bigserial boolean bytea char character date decimal double float int integer interval json jsonb money numeric real serial smallint text time timestamp timestamptz uuid varchar array precision",
+        });
+
+        def("bash", {
+          noCall: true,
+          caps: false,
+          rules: [
+            C_HASH,
+            S_DQ,
+            S_SQ,
+            V_DOLLAR,
+            { c: "typ", re: /--?[A-Za-z][A-Za-z0-9-]*/y, aws: true },
+            // Paths, so the slashes in ~/.claude/skills don't read as operators.
+            { c: null, re: /[~.]?(?:\/[\w.@%+-]*)+/y },
+          ],
+          kw: "if then elif else fi for while until do done case esac function in select return break continue local export readonly declare typeset source alias unalias unset trap eval exec shift set shopt",
+          lit: "true false",
+          typ: "echo printf read cd pwd ls cp mv rm mkdir rmdir touch cat less head tail grep egrep sed awk sort uniq wc cut tr find xargs tee chmod chown ln df du ps kill sudo ssh scp rsync curl wget tar zip unzip git gh npm npx pnpm yarn node deno python python3 pip pip3 uv poetry go cargo rustc java mvn gradle docker podman kubectl helm terraform make cmake jq yq open which env date sleep exit test",
+        });
+
+        def("json", {
+          caps: false,
+          rules: [
+            { c: "fn", re: /"(?:\\[\s\S]|[^"\\])*"(?=\s*:)/y },
+            S_DQ,
+            C_LINE,
+          ],
+          lit: "true false null",
+        });
+
+        def("yaml", {
+          caps: false,
+          noCall: true,
+          rules: [
+            C_HASH,
+            { c: "fn", re: /[A-Za-z_][A-Za-z0-9_. /-]*(?=\s*:(?:\s|$))/y },
+            S_DQ,
+            S_SQ,
+            { c: "var", re: /[&*][A-Za-z_][\w-]*|!!?[\w/-]+/y },
+            // Bare scalars like ubuntu-latest: one token, not word-dash-word.
+            { c: null, re: /[A-Za-z_][\w.]*(?:-[\w.]+)+/y },
+          ],
+          lit: "true false null yes no on off ~",
+        });
+
+        def("markup", {
+          bare: true,
+          rules: [
+            C_HTML,
+            { c: "kw", re: /<[!?][A-Za-z][\w-]*/y },
+            { c: "fn", re: /<\/?[A-Za-z][\w:.-]*/y },
+            { c: "op", re: /\/?>/y },
+            S_DQ,
+            S_SQ,
+            { c: "typ", re: /[A-Za-z_:@#[][\w:.\]-]*(?=\s*=)/y },
+            { c: "var", re: /&[\w#]+;/y },
+            { c: null, re: /[^<>"'&]+/y },
+          ],
+        });
+
+        def("css", {
+          bare: true,
+          rules: [
+            C_BLOCK,
+            { c: "kw", re: /@[\w-]+/y },
+            S_DQ,
+            S_SQ,
+            { c: "var", re: /--[\w-]+/y },
+            { c: "num", re: /#[0-9a-fA-F]{3,8}\b/y },
+            { c: "typ", re: /[.#][A-Za-z_][\w-]*|::?[A-Za-z-]+/y },
+            { c: "fn", re: /[-A-Za-z][\w-]*(?=\s*:)/y },
+            { c: "num", re: /(?:\d+\.?\d*|\.\d+)(?:%|[A-Za-z]+)?/y },
+            { c: null, re: /[A-Za-z_][\w-]*/y },
+            { c: null, re: PUNC },
+            { c: "op", re: OP },
+          ],
+        });
+
+        def("abap", {
+          ci: true,
+          caps: false,
+          noCall: true,
+          rules: [
+            { c: "com", re: /[*][^\n]*/y, bol: true },
+            { c: "com", re: /"[^\n]*/y },
+            S_SQ,
+            { c: "str", re: /\|(?:\\[\s\S]|[^|\\\n])*\|?/y },
+            { c: "var", re: /@?[A-Za-z_][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+/y },
+          ],
+          kw: "append assign at begin binary by call case catch change changing check class clear close collect commit concatenate condense constants continue create data define delete describe do else elseif end endcase endclass enddo endform endfunction endif endloop endmethod endmodule endselect endtry endwhile events exceptions exit export exporting field for form format free from function get if implementation import importing in include index inheriting initial insert interface into is key leave like line load local locale loop message method methods modify module move new not of on open or others parameters perform private protected public raise raising read receiving redefinition ref refresh replace report return returning rollback screen search select set shift skip sort split start structure submit subtract sum table tables text then to transfer translate try type types uline up update using value when where while with work write",
+          lit: "abap_true abap_false abap_undefined space",
+          typ: "char string int i f p n d t x xstring c decfloat16 decfloat34 utclong abap_bool sy syst standard sorted hashed",
+        });
+
+        def("plaintext text txt none log console output diff", { bare: true });
+
+        var ALIAS = {
+          js: "javascript",
+          jsx: "javascript",
+          mjs: "javascript",
+          cjs: "javascript",
+          node: "javascript",
+          ts: "typescript",
+          tsx: "typescript",
+          py: "python",
+          py3: "python",
+          rb: "ruby",
+          rs: "rust",
+          kt: "kotlin",
+          kts: "kotlin",
+          golang: "go",
+          c: "cpp",
+          "c++": "cpp",
+          h: "cpp",
+          hpp: "cpp",
+          objc: "cpp",
+          cs: "csharp",
+          "c#": "csharp",
+          sh: "bash",
+          shell: "bash",
+          zsh: "bash",
+          ksh: "bash",
+          sql92: "sql",
+          psql: "sql",
+          mysql: "sql",
+          plsql: "sql",
+          yml: "yaml",
+          jsonc: "json",
+          json5: "json",
+          html: "markup",
+          htm: "markup",
+          xml: "markup",
+          svg: "markup",
+          vue: "markup",
+          xhtml: "markup",
+          scss: "css",
+          sass: "css",
+          less: "css",
+        };
+
+        function esc(s) {
+          return s
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+        }
+
+        function classify(word, spec, src, end) {
+          var key = spec.ci ? word.toLowerCase() : word;
+          if (spec.kw[key]) return "kw";
+          if (spec.lit[key]) return "num";
+          if (spec.vars[key]) return "var";
+          // Checked before the type list so a builtin being *called*
+          // (range(n), make(m)) reads as a call, not as a type name.
+          if (!spec.noCall) {
+            CALL.lastIndex = end;
+            if (CALL.exec(src)) return "fn";
+          }
+          if (spec.typ[key]) return "typ";
+          // Conventional CamelCase for types in the C-family languages.
+          if (spec.caps && /^[A-Z]/.test(word) && /[a-z]/.test(word))
+            return "typ";
+          return null;
+        }
+
+        function paint(src, spec) {
+          var out = "",
+            i = 0,
+            n = src.length,
+            rules = spec.rules;
+          while (i < n) {
+            var hit = false;
+            for (var r = 0; r < rules.length; r++) {
+              var rule = rules[r];
+              if (rule.bol && i !== 0 && src.charAt(i - 1) !== "\n") continue;
+              if (rule.aws && i !== 0 && !/\s/.test(src.charAt(i - 1)))
+                continue;
+              rule.re.lastIndex = i;
+              var m = rule.re.exec(src);
+              if (!m || !m[0]) continue;
+              var cls = rule.c;
+              if (cls === "ident")
+                cls = classify(m[0], spec, src, i + m[0].length);
+              out += cls
+                ? '<span class="tok-' + cls + '">' + esc(m[0]) + "</span>"
+                : esc(m[0]);
+              i += m[0].length;
+              hit = true;
+              break;
+            }
+            // No rule matched this character — emit it verbatim and move on,
+            // so an unexpected byte can never stall the scanner.
+            if (!hit) {
+              out += esc(src.charAt(i));
+              i++;
+            }
+          }
+          return out;
+        }
+
+        Array.prototype.forEach.call(
+          document.querySelectorAll('pre[class*="lang"], code[class*="lang"]'),
+          function (el) {
+            // A <pre class="language-x"><code>…</code></pre> is handled once,
+            // by whichever of the two carries the class.
+            if (el.tagName === "PRE" && el.querySelector("code")) return;
+            var m = /(?:^|\s)(?:language|lang)-([\w+#.-]+)/.exec(
+              el.className || "",
+            );
+            if (!m) return;
+            var name = m[1].toLowerCase();
+            name = ALIAS[name] || name;
+            var spec = LANGS[name];
+            if (!spec) return;
+            el.innerHTML = paint(el.textContent, spec);
+            el.setAttribute("data-hl", name);
+            if (el.tagName === "CODE" && el.parentNode.tagName === "PRE")
+              el.parentNode.setAttribute("data-hl", name);
+          },
+        );
+      })();
+
+      // --- Copy buttons ----------------------------------------------------
+      // Every <pre> gets wrapped in .codewrap with a copy button. Doing it
+      // here rather than in the markup means authors never write the wrapper,
+      // and a document with JavaScript off keeps plain, unwrapped blocks.
+      //
+      // Runs after the highlighter on purpose: highlighting rewrites innerHTML
+      // but leaves textContent identical, so what gets copied is the original
+      // source either way — but wrapping first would put the button inside the
+      // node the highlighter overwrites.
+      (function () {
+        var COPY = "Copy";
+
+        function write(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText)
+            return navigator.clipboard.writeText(text);
+          // Fallback for browsers that withhold the async clipboard API on
+          // file:// pages — these documents are usually opened from disk.
+          return new Promise(function (resolve, reject) {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.top = "-1000px";
+            document.body.appendChild(ta);
+            ta.select();
+            var ok = false;
+            try {
+              ok = document.execCommand("copy");
+            } catch (e) {
+              ok = false;
+            }
+            document.body.removeChild(ta);
+            if (ok) resolve();
+            else reject();
+          });
+        }
+
+        // A <pre> renders without the newline that follows its opening tag,
+        // but textContent keeps it — drop it so the copy matches what is on
+        // screen. Leading indentation on the first real line is preserved.
+        function source(pre) {
+          return pre.textContent.replace(/^\n/, "").replace(/\s+$/, "");
+        }
+
+        Array.prototype.forEach.call(
+          document.querySelectorAll("pre"),
+          function (pre) {
+            // Already wrapped by hand? Leave it alone rather than nesting a
+            // second wrapper and a second button around it.
+            var parent = pre.parentNode;
+            if (parent && parent.classList.contains("codewrap")) return;
+
+            var wrap = document.createElement("div");
+            wrap.className = "codewrap";
+            parent.insertBefore(wrap, pre);
+            wrap.appendChild(pre);
+
+            var btn = document.createElement("button");
+            btn.className = "copy-btn";
+            btn.type = "button";
+            btn.textContent = COPY;
+            btn.setAttribute("aria-label", "Copy code to clipboard");
+            wrap.appendChild(btn);
+
+            var timer = null;
+            function flash(msg) {
+              btn.textContent = msg;
+              btn.classList.add("copied");
+              clearTimeout(timer);
+              timer = setTimeout(function () {
+                btn.textContent = COPY;
+                btn.classList.remove("copied");
+                // Leave focus alone; blurring here would trap keyboard users.
+              }, 1600);
+            }
+
+            btn.addEventListener("click", function () {
+              write(source(pre)).then(
+                function () {
+                  flash("Copied");
+                },
+                function () {
+                  flash("Failed");
+                },
+              );
+            });
+          },
+        );
+      })();
+    </script>
+  </body>
+</html>
