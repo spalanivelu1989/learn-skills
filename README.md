@@ -24,6 +24,8 @@ ln -s ../../.agents/skills/greet .claude/skills/greet
 
 Then type `/greet` — or just say hello.
 
+![Invoking /greet in the chat panel, which replies "¡Hola!" followed by "Today is Saturday, 08 August 2026 — 22:39"](images/invoke.png)
+
 ## Tutorial
 
 [building-your-first-agent-skill.html](building-your-first-agent-skill.html) — the full walkthrough, from empty folder to finished skill.
