@@ -1029,7 +1029,7 @@
 
       <div class="meta-strip">
         <span><strong>Audience</strong> — anyone who can edit a text file</span>
-        <span><strong>Time</strong> — about 20 minutes</span>
+        <span><strong>Time</strong> — about 25 minutes</span>
         <span><strong>You need</strong> — Claude Code and a terminal</span>
         <span><strong>Result</strong> — 2 files, ~25 lines total</span>
       </div>
@@ -1073,8 +1073,11 @@
           <a class="tab" href="#invoke2"
             ><span class="num">7</span>Invoke it again</a
           >
+          <a class="tab" href="#invocation"
+            ><span class="num">8</span>Control who invokes it</a
+          >
           <a class="tab" href="#recap"
-            ><span class="num">8</span>Recap &amp; next steps</a
+            ><span class="num">9</span>Recap &amp; next steps</a
           >
         </nav>
         <div class="content">
@@ -1375,6 +1378,14 @@ Keep it to one line. If the greeting came with a request, greet first, then do t
                     <td>
                       Tools removed while the skill is active. Useful for
                       unattended skills.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>disable-model-invocation</code></td>
+                    <td>No</td>
+                    <td>
+                      Set to <code>true</code> and only you can fire the skill —
+                      Claude can't. Covered in <a href="#invocation">Part 8</a>.
                     </td>
                   </tr>
                 </tbody>
@@ -1837,8 +1848,365 @@ Today is Saturday, 08 August 2026 — 22:22</pre>
           </section>
 
           <!-- ============================ 8 ============================ -->
+          <section class="phase" id="invocation">
+            <span class="phase-tag">Part 8 · Control</span>
+            <h2>Deciding who is allowed to invoke it</h2>
+            <div class="phase-meta">
+              <span class="chip">Time — <strong>4 minutes</strong></span>
+              <span class="chip">New key — <strong>1</strong></span>
+              <span class="chip">Concept — <strong>invocation</strong></span>
+            </div>
+
+            <p>
+              Part 3 showed two routes into the same skill: you typed
+              <code class="skill-invoke">/greet</code>, or you said "hello" and
+              Claude matched the description on its own. One optional
+              frontmatter key closes the second route:
+            </p>
+
+            <pre class="language-yaml">disable-model-invocation: true</pre>
+
+            <p>
+              It's a boolean, it's optional, and leaving it out is the same as
+              writing <code>false</code>. Everything you've built so far has
+              been running on that default.
+            </p>
+
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Value</th>
+                    <th>You can type <code>/name</code></th>
+                    <th>Claude can fire it</th>
+                    <th>Is the description in context?</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>false</code> (default)</td>
+                    <td>Yes</td>
+                    <td>Yes — whenever the description matches</td>
+                    <td>Yes, always</td>
+                  </tr>
+                  <tr>
+                    <td><code>true</code></td>
+                    <td>Yes</td>
+                    <td>No — the call is blocked</td>
+                    <td>No</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              That last column is the part people miss, and it's covered in
+              detail below. First, one worked example of each value.
+            </p>
+
+            <div class="step-h">
+              <span class="n">1</span><code>false</code> — the skill you already
+              have
+            </div>
+            <p>
+              Our <code>greet</code> skill never set the key, so it's already
+              the <code>false</code> case. Writing it out explicitly changes
+              nothing:
+            </p>
+
+            <pre class="language-yaml">
+---
+name: greet
+description: Greet the user back in Spanish with the current date and time. Use when the user says hi, hello, hey, good morning, or any other greeting.
+disable-model-invocation: false
+---</pre>
+
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>You type</th>
+                    <th>What happens</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>/greet</code></td>
+                    <td>Fires. You named the skill, so the body loads.</td>
+                  </tr>
+                  <tr>
+                    <td><code>hello</code></td>
+                    <td>
+                      <strong>Also fires.</strong> The description is in
+                      context, Claude sees "hi, hello, hey" in it, and loads the
+                      body without being asked.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              This is what you want for a skill that only produces text. The
+              worst case for a mistaken trigger is an unwanted
+              <code>¡Hola!</code>.
+            </p>
+
+            <div class="step-h">
+              <span class="n">2</span><code>true</code> — a skill with
+              consequences
+            </div>
+            <p>
+              Now a different skill, one that deploys to production. Save it as
+              <code>.claude/skills/deploy/SKILL.md</code> if you want to try it:
+            </p>
+
+            <pre>
+---
+name: deploy
+description: Deploy the application to production.
+disable-model-invocation: true
+---
+
+# Deploy
+
+Deploy the current branch to production:
+
+1. Run the test suite. Stop if anything fails.
+2. Build the application.
+3. Push to the deployment target.
+4. Verify the deployment succeeded.</pre>
+
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>You type</th>
+                    <th>What happens</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>/deploy</code></td>
+                    <td>
+                      Fires normally. The key never restricts
+                      <em>you</em>.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>ship this to prod</code></td>
+                    <td>
+                      <strong>Nothing fires.</strong> Claude can't see the
+                      description, so there's nothing to match against.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>the tests pass, we're good to go</code>
+                    </td>
+                    <td>
+                      <strong>Still nothing.</strong> No amount of contextual
+                      hinting reaches a skill Claude isn't allowed to call.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              And if Claude somehow attempts the call anyway, Claude Code blocks
+              it — and tells Claude not to reproduce the deploy steps by some
+              other route instead. So the realistic outcome is Claude replying
+              that you should run
+              <code class="skill-invoke">/deploy</code> yourself.
+            </p>
+
+            <div class="why">
+              <span class="label">The rule of thumb</span>
+              <p>
+                Set <code>true</code> when firing the skill by accident would
+                cost something you can't take back — deploying, committing,
+                sending a message, opening a PR, spending money. Leave it at the
+                default when the skill only produces words on your screen. Ask
+                yourself:
+                <strong
+                  >if this fired at the wrong moment, would I be annoyed, or
+                  would I be paging someone?</strong
+                >
+              </p>
+            </div>
+
+            <div class="step-h">
+              <span class="n">3</span>Why the description disappears
+            </div>
+            <p>
+              With <code>true</code>, the description isn't merely ignored for
+              matching — it isn't loaded at all. That follows logically: the
+              description exists so Claude can decide when to use a skill, and a
+              skill Claude may never invoke has nothing to decide. Two
+              consequences worth internalising:
+            </p>
+            <ol class="steps">
+              <li>
+                <strong>It costs zero context.</strong> A
+                <code>true</code> skill is free to sit in your skills folder
+                forever. This is the honest argument for marking a rarely-used
+                command as manual-only even when it's harmless.
+              </li>
+              <li>
+                <strong
+                  >Your careful "Use when…" wording stops earning its
+                  keep.</strong
+                >
+                It still shows in the <code>/</code> menu and in skill listings,
+                so write it for a human skimming autocomplete rather than for a
+                matcher.
+              </li>
+            </ol>
+
+            <p>Setting <code>true</code> also switches off two other things:</p>
+            <ul>
+              <li>
+                The skill is no longer
+                <strong>preloaded into subagents</strong>.
+              </li>
+              <li>
+                It no longer runs when a <strong>scheduled task</strong> fires
+                with that skill as its prompt (Claude Code v2.1.196 and later).
+              </li>
+            </ul>
+            <p>
+              Both are the same principle: <code>true</code> means
+              <em>a human asked for this, right now</em>.
+            </p>
+
+            <div class="step-h">
+              <span class="n">4</span>The mirror-image key
+            </div>
+            <p>
+              There's a second key that restricts the other direction.
+              <code>user-invocable: false</code> hides a skill from the
+              <code>/</code> menu while leaving Claude free to load it — right
+              for background knowledge that isn't a meaningful command. Nobody
+              wants to type <code>/legacy-billing-context</code>; they just want
+              Claude to know it. Together the two keys give you three usable
+              configurations:
+            </p>
+
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Frontmatter</th>
+                    <th>You</th>
+                    <th>Claude</th>
+                    <th>Typical skill</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>neither key</td>
+                    <td>Yes</td>
+                    <td>Yes</td>
+                    <td><code>greet</code>, a style guide, a checklist</td>
+                  </tr>
+                  <tr>
+                    <td><code>disable-model-invocation: true</code></td>
+                    <td>Yes</td>
+                    <td>No</td>
+                    <td>
+                      <code>deploy</code>, <code>commit</code>, a send-message
+                      skill
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>user-invocable: false</code></td>
+                    <td>No</td>
+                    <td>Yes</td>
+                    <td>Background context about a legacy system</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              Setting both to lock everyone out is legal and useless — the skill
+              becomes unreachable.
+            </p>
+
+            <div class="step-h">
+              <span class="n">5</span>Feel the difference on <code>greet</code>
+            </div>
+            <p>
+              This takes thirty seconds and makes the behaviour concrete. Add
+              the key to your greet skill:
+            </p>
+            <pre class="language-yaml">
+---
+name: greet
+description: Greet the user back in Spanish with the current date and time. Use when the user says hi, hello, hey, good morning, or any other greeting.
+disable-model-invocation: true
+---</pre>
+            <p>
+              Now type <code>hello</code> — you get an ordinary reply, no
+              Spanish. Type <code class="skill-invoke">/greet</code> and the
+              full two-line greeting comes back. Remove the key and "hello"
+              starts working again.
+            </p>
+            <p>
+              Compare that with the "break it on purpose" experiment in the next
+              part, which blanks the description instead. The two produce the
+              same visible symptom — implicit triggering stops, explicit still
+              works — by completely different means: one leaves Claude with
+              nothing to match, the other forbids the match from mattering.
+            </p>
+
+            <div class="warn">
+              <span class="label">Writing the value</span>
+              <p>
+                The key is spelled with hyphens, all lower case:
+                <code>disable-model-invocation</code>. Recent Claude Code also
+                accepts <code>yes</code>, <code>no</code>, <code>on</code>,
+                <code>off</code>, <code>1</code>, and <code>0</code> in any
+                casing for boolean fields (v2.1.218 and later; earlier versions
+                understood only <code>true</code> and <code>false</code>). Stick
+                to <code>true</code>/<code>false</code> and the question never
+                comes up. Note that YAML reads an unquoted <code>no</code> as
+                false — so <code>disable-model-invocation: no</code> means the
+                same thing as <code>false</code>, which is rarely what someone
+                typing "no" intends.
+              </p>
+            </div>
+
+            <div class="qa">
+              <p class="q">
+                My skill still doesn't fire on its own, and I never set this
+                key.
+              </p>
+              <p>
+                Then the key isn't your problem — check the description first,
+                per Part 3. The quick test: if
+                <code class="skill-invoke">/greet</code> works and plain speech
+                doesn't, you have either a weak description or
+                <code>disable-model-invocation: true</code> somewhere in the
+                file. Open the frontmatter and look; those are the only two
+                explanations.
+              </p>
+            </div>
+
+            <div class="win">
+              <span class="label">What you have now</span>
+              <p>
+                A skill whose trigger surface you control deliberately: fires on
+                its own when that's helpful, waits to be asked when firing on
+                its own would be reckless.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================ 9 ============================ -->
           <section class="phase" id="recap">
-            <span class="phase-tag">Part 8 · Consolidate</span>
+            <span class="phase-tag">Part 9 · Consolidate</span>
             <h2>What you learned, and where to take it</h2>
             <div class="phase-meta">
               <span class="chip">Time — <strong>3 minutes</strong></span>
@@ -1878,6 +2246,12 @@ learn-skills/
                 Long, occasional, or volatile material lives one link away and
                 costs nothing until it's opened.
               </div>
+              <div class="card">
+                <span class="card-title">You choose who can fire it</span>
+                <code>disable-model-invocation: true</code> keeps a skill
+                manual-only. Reach for it the moment a mistaken trigger would
+                cost more than an unwanted sentence.
+              </div>
             </div>
 
             <h3>Extend this skill</h3>
@@ -1905,7 +2279,10 @@ learn-skills/
                 <strong>Break it on purpose</strong> — blank the description and
                 see that "hello" stops triggering while
                 <code class="skill-invoke">/greet</code> still works. That
-                asymmetry is the clearest way to feel what the description does.
+                asymmetry is the clearest way to feel what the description does
+                — and the other way to produce it is
+                <a href="#invocation">Part 8</a>'s
+                <code>disable-model-invocation</code>.
               </li>
             </ol>
 
